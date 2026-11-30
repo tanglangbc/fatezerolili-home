@@ -1,0 +1,46 @@
+// fav.js — 白嫖情报站共享收藏 + 登录逻辑（首页 / 抽奖页 / 悬赏榜共用）。
+// 由 build-freebies.py 原内联块抽出；本文件负责注入样式、登录弹窗与登录栏，
+// 静态页只需引用 <script src="/fav.js"></script>。
+(function(){
+var css = "#authBar{text-align:right;margin:-8px 0 8px;font-size:13px}#authBar button{background:#161b22;border:1px solid #30363d;color:#e6edf3;border-radius:16px;padding:5px 12px;font-size:13px;cursor:pointer}#authBar button:hover{border-color:#58a6ff}#userChip{color:#8b949e}#userChip b{color:#e6edf3}.fav{background:none;border:none;color:#8b949e;font-size:16px;cursor:pointer;padding:0;line-height:1}.fav:hover{color:#f9c74f}.fav.on{color:#f9c74f}.fav.pend{color:#d29922}#authModal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:50}#authModal.open{display:flex}.authBox{background:#161b22;border:1px solid #30363d;border-radius:14px;padding:20px;width:min(92vw,360px)}.authBox h3{margin:0 0 12px;font-size:17px}.authTabs{display:flex;gap:8px;margin-bottom:12px}.authTabs button{flex:1;padding:8px;border-radius:8px;border:1px solid #30363d;background:#0b0f14;color:#e6edf3;cursor:pointer}.authTabs button.on{background:#1f6feb;border-color:#1f6feb;color:#fff}.authBox input{width:100%;box-sizing:border-box;padding:10px 12px;margin-bottom:10px;border-radius:8px;border:1px solid #30363d;background:#0b0f14;color:#e6edf3;font-size:15px}.authBox input:focus{outline:none;border-color:#58a6ff}.authBox .submit{width:100%;padding:10px;border:none;border-radius:8px;background:#1f6feb;color:#fff;font-size:15px;cursor:pointer}.authMsg{color:#f85149;font-size:13px;min-height:18px;margin:8px 0 0}.authHint{color:#8b949e;font-size:12px;line-height:1.6;margin:8px 0 0}.authClose{float:right;background:none;border:none;color:#8b949e;font-size:18px;cursor:pointer}.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.chip{border:1px solid #30363d;background:#161b22;color:#e6edf3;border-radius:20px;padding:6px 12px;font-size:13px;cursor:pointer}.chip:hover{border-color:#58a6ff}.chip.on{background:#1f6feb;border-color:#1f6feb;color:#fff}.acts{display:flex;gap:10px;align-items:center}";
+var st = document.createElement("style");
+st.textContent = css;
+document.head.appendChild(st);
+if (!document.getElementById('authModal')) {
+  document.body.insertAdjacentHTML("beforeend", "<div id=\"authModal\"><div class=\"authBox\"><button class=\"authClose\" onclick=\"closeAuth()\">✕</button><h3>登录 / 注册</h3><div class=\"authTabs\"><button id=\"tabLogin\" class=\"on\" onclick=\"setAuthTab('login')\">登录</button><button id=\"tabReg\" onclick=\"setAuthTab('register')\">注册</button></div><input id=\"authEmail\" type=\"email\" placeholder=\"邮箱\" autocomplete=\"email\"><input id=\"authPw\" type=\"password\" placeholder=\"密码（至少 8 位）\" autocomplete=\"current-password\"><button class=\"submit\" onclick=\"submitAuth()\">登录</button><p class=\"authMsg\" id=\"authMsg\"></p><p class=\"authHint\" id=\"authHint\">邮箱 + 密码登录，密码经加密存储。暂不发验证邮件，注册即用；收藏会同步到你的账号。</p></div></div>");
+}
+if (!document.getElementById('authBar')) {
+  var bar = document.createElement('div');
+  bar.id = 'authBar';
+  bar.innerHTML = '<button id="loginBtn" onclick="openAuth()">登录 / 注册</button><span id="userChip" style="display:none">已登录：<b id="userEmail"></b> <button onclick="logout()">退出</button></span>';
+  var main = document.querySelector('main');
+  if (main) { main.insertBefore(bar, main.firstChild); } else { document.body.insertBefore(bar, document.body.firstChild); }
+}
+})();
+// 通用筛选回退：首页自带 applyFilter（分类/搜索/分区逻辑），静态页没有时用这个。
+if (typeof window.applyFilter !== 'function') {
+  window.applyFilter = function(){
+    var shown = 0;
+    document.querySelectorAll('.card').forEach(function(c){
+      var ok = !window.favOnly || (window.favSet && window.favSet.has(c.dataset.id)) || (window.pendingFav && window.pendingFav.has(c.dataset.id));
+      c.style.display = ok ? '' : 'none';
+      if (ok) shown++;
+    });
+    document.querySelectorAll('.grid').forEach(function(g){
+      var any = Array.prototype.some.call(g.querySelectorAll('.card'), function(c){ return c.style.display !== 'none'; });
+      var sib = g.previousElementSibling;
+      while (sib && (sib.tagName === 'H2' || sib.classList.contains('count'))) {
+        sib.style.display = any ? '' : 'none';
+        sib = sib.previousElementSibling;
+      }
+    });
+    var nr = document.getElementById('nores');
+    if (nr) nr.style.display = shown ? 'none' : 'block';
+  };
+}
+function clearFavFilter(el){
+  window.favOnly = false;
+  document.querySelectorAll('.chip').forEach(function(c){ c.classList.toggle('on', c === el); });
+  applyFilter();
+}
+var meEmail=null;var favSet=new Set(JSON.parse(localStorage.getItem("fb_favs")||"[]"));var pendingFav=new Set(JSON.parse(localStorage.getItem("fb_pending")||"[]"));window.favSet=favSet;window.pendingFav=pendingFav;window.favOnly=false;function saveLocal(){localStorage.setItem("fb_favs",JSON.stringify([...favSet]));localStorage.setItem("fb_pending",JSON.stringify([...pendingFav]));}function api(p,o){return fetch(p,Object.assign({headers:{"Content-Type":"application/json"}},o||{})).then(function(r){return r.json().then(function(d){return {ok:r.ok,status:r.status,data:d};});});}function setAuthTab(t){window.authMode=t;document.getElementById("tabLogin").classList.toggle("on",t==="login");document.getElementById("tabReg").classList.toggle("on",t==="register");document.querySelector("#authModal .submit").textContent=t==="login"?"登录":"注册";document.getElementById("authMsg").textContent="";}function openAuth(hint){if(hint){document.getElementById("authHint").textContent=hint;}document.getElementById("authModal").classList.add("open");}function closeAuth(){document.getElementById("authModal").classList.remove("open");}function refreshAuthUI(){document.getElementById("loginBtn").style.display=meEmail?"none":"";document.getElementById("userChip").style.display=meEmail?"":"none";if(meEmail)document.getElementById("userEmail").textContent=meEmail;}function refreshStars(){document.querySelectorAll(".fav").forEach(function(b){var id=b.dataset.id;var on=favSet.has(id);var pend=!on&&pendingFav.has(id);b.textContent=on?"★":"☆";b.classList.toggle("on",on);b.classList.toggle("pend",pend);});var c=document.getElementById("favCount");if(c)c.textContent=favSet.size?("("+favSet.size+(pendingFav.size?"+"+pendingFav.size:"")+")"):"";}function loadMe(){return api("/api/auth/me").then(function(r){meEmail=r.ok?r.data.email:null;refreshAuthUI();if(meEmail){return loadFavs();}refreshStars();return null;}).catch(function(){meEmail=null;refreshAuthUI();refreshStars();});}function loadFavs(){return api("/api/fav").then(function(r){if(r.ok){favSet=new Set(r.data.favs);window.favSet=favSet;saveLocal();refreshStars();}}).catch(function(){});}function mergePending(){if(!meEmail||!pendingFav.size)return Promise.resolve();var ids=[...pendingFav];return api("/api/fav",{method:"POST",body:JSON.stringify({action:"merge",ids:ids})}).then(function(r){if(r.ok){pendingFav.clear();favSet=new Set(r.data.favs);window.favSet=favSet;saveLocal();refreshStars();}});}function submitAuth(){var em=document.getElementById("authEmail").value.trim();var pw=document.getElementById("authPw").value;var msg=document.getElementById("authMsg");msg.textContent="";var mode=window.authMode||"login";var url=mode==="login"?"/api/auth/login":"/api/auth/register";api(url,{method:"POST",body:JSON.stringify({email:em,password:pw})}).then(function(r){if(!r.ok){var m={bad_email:"邮箱格式不对",bad_password:"密码至少 8 位",email_exists:"这个邮箱已注册过，直接登录",bad_credentials:"邮箱或密码不对",storage_unavailable:"服务端存储未就绪，稍后再试"}[r.data.error]||("失败（"+r.status+"）");msg.textContent=m;return;}closeAuth();loadMe().then(function(){return mergePending();});}).catch(function(){msg.textContent="网络异常，稍后再试";});}function logout(){api("/api/auth/logout",{method:"POST"}).then(function(){meEmail=null;favSet=new Set(JSON.parse(localStorage.getItem("fb_favs")||"[]"));window.favSet=favSet;refreshAuthUI();refreshStars();if(window.favOnly)setFavFilter(null);});}function toggleFav(btn){var id=btn.dataset.id;if(!meEmail){if(pendingFav.has(id)){pendingFav.delete(id);}else{pendingFav.add(id);}saveLocal();refreshStars();openAuth("登录后收藏将同步到你的账号；已为你暂存这条收藏，登录后自动同步。");return;}var act=favSet.has(id)?"remove":"add";api("/api/fav",{method:"POST",body:JSON.stringify({id:id,action:act})}).then(function(r){if(r.ok){favSet=new Set(r.data.favs);window.favSet=favSet;saveLocal();refreshStars();}});}function setFavFilter(el){window.favOnly=!window.favOnly;var chips=document.querySelectorAll(".chip");if(window.favOnly){chips.forEach(function(c){c.classList.toggle("on",c===el);});}else{chips.forEach(function(c){c.classList.remove("on");});var all=document.querySelector(".chip");if(all)all.classList.add("on");}applyFilter();}(function(){if(!sessionStorage.getItem("fb_hit")){sessionStorage.setItem("fb_hit","1");fetch("/api/hit",{method:"POST"}).catch(function(){});}fetch("/api/stats").then(function(r){return r.json();}).then(function(d){if(d.total==null)return;var t=document.getElementById("vTotal");if(t)t.textContent=d.total;var f=document.getElementById("vTotalF");if(f)f.textContent=d.total;var td=document.getElementById("vToday");if(td)td.textContent=d.today;}).catch(function(){});window.authMode="login";loadMe();})();
